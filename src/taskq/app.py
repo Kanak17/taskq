@@ -10,7 +10,7 @@ _registry: dict[str, "Task"] = {}
 
 
 def get_redis() -> redis.Redis:
-    return redis.Redis(host="localhost", port=6379, decode_responses=True)
+    return redis.Redis(host="localhost", port=6379, decode_responses=True, socket_timeout=10)
 
 
 class Task:
