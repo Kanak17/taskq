@@ -39,3 +39,41 @@ def test_work_once_skips_unknown_task(redis_client, monkeypatch):
 
     assert job["task"] == "no.such_task"
     assert result is None
+    assert redis_client.hget(app.job_key("y"), "status") == "failed"
+
+
+@task
+def explode():
+    raise ValueError("boom")
+
+
+def test_delay_marks_job_pending(redis_client, monkeypatch):
+    monkeypatch.setattr(app, "QUEUE_KEY", TEST_QUEUE)
+    job_id = multiply.delay(2, 3)
+
+    record = redis_client.hgetall(app.job_key(job_id))
+
+    assert record == {"task": multiply.name, "status": "pending"}
+
+
+def test_work_once_marks_job_done_with_result(redis_client, monkeypatch):
+    monkeypatch.setattr(app, "QUEUE_KEY", TEST_QUEUE)
+    job_id = multiply.delay(4, b=5)
+
+    work_once(redis_client, timeout=1)
+    record = redis_client.hgetall(app.job_key(job_id))
+
+    assert record["status"] == "done"
+    assert json.loads(record["result"]) == 20
+
+
+def test_work_once_marks_failing_job_failed(redis_client, monkeypatch):
+    monkeypatch.setattr(app, "QUEUE_KEY", TEST_QUEUE)
+    job_id = explode.delay()
+
+    job, result = work_once(redis_client, timeout=1)
+    record = redis_client.hgetall(app.job_key(job_id))
+
+    assert result is None
+    assert record["status"] == "failed"
+    assert "boom" in record["error"]

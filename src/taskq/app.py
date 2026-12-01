@@ -5,9 +5,12 @@ import uuid
 import redis
 
 QUEUE_KEY = "taskq:queue:default"
+JOB_KEY_PREFIX = "taskq:job:"
 
 _registry: dict[str, "Task"] = {}
 
+def job_key(job_id: str) -> str:
+    return f"{JOB_KEY_PREFIX}{job_id}"
 
 def get_redis() -> redis.Redis:
     return redis.Redis(host="localhost", port=6379, decode_responses=True, socket_timeout=10)
@@ -31,7 +34,9 @@ class Task:
             "kwargs": kwargs,
         }
         payload = json.dumps(job)
-        get_redis().lpush(QUEUE_KEY, payload)
+        client = get_redis()
+        client.hset(job_key(job["id"]), mapping={"task":self.name, "status":"pending"})
+        client.lpush(QUEUE_KEY, payload)
         return job["id"]
 
 
