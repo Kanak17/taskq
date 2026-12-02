@@ -1,5 +1,6 @@
 import functools
 import json
+import time
 import uuid
 
 import redis
@@ -16,6 +17,35 @@ def get_redis() -> redis.Redis:
     return redis.Redis(host="localhost", port=6379, decode_responses=True, socket_timeout=10)
 
 
+class TaskFailed(Exception):
+    """Raised by AsyncResult.get() when the job failed."""
+
+
+class AsyncResult:
+    def __init__(self, job_id: str):
+        self.id = job_id
+
+    def __repr__(self):
+        return f"AsyncResult({self.id!r})"
+
+    def status(self):
+        return get_redis().hget(job_key(self.id), "status")
+
+    def get(self, timeout=10, interval=0.1):
+        client = get_redis()
+        deadline = time.monotonic() + timeout
+        while True:
+            record = client.hgetall(job_key(self.id))
+            status = record.get("status")
+            if status == "done":
+                return json.loads(record["result"])
+            if status == "failed":
+                raise TaskFailed(record.get("error", "unknown error"))
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"job {self.id} not finished after {timeout}s (status: {status})")
+            time.sleep(interval)
+
+
 class Task:
     def __init__(self, func):
         self.func = func
@@ -26,7 +56,7 @@ class Task:
     def __call__(self, *args, **kwargs):
         return self.func(*args, **kwargs)
 
-    def delay(self, *args, **kwargs) -> str:
+    def delay(self, *args, **kwargs) -> AsyncResult:
         job = {
             "id": str(uuid.uuid4()),
             "task": self.name,
@@ -37,7 +67,8 @@ class Task:
         client = get_redis()
         client.hset(job_key(job["id"]), mapping={"task":self.name, "status":"pending"})
         client.lpush(QUEUE_KEY, payload)
-        return job["id"]
+        return AsyncResult(job["id"])
+    
 
 
 def task(func):

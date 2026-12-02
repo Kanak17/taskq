@@ -1,8 +1,20 @@
 import importlib
 import json
 import sys
+import time
+from contextlib import contextmanager
 
 from taskq import app
+
+
+@contextmanager
+def timed(label):
+    start = time.perf_counter()
+    try:
+        yield
+    finally:
+        ms = (time.perf_counter() - start) * 1000
+        print(f"[taskq] {label} took {ms:.1f} ms")
 
 
 def run_job(job):
@@ -25,7 +37,8 @@ def work_once(client, timeout=5):
 
     client.hset(key, "status", "running")
     try:
-        result = run_job(job)
+        with timed(job["task"]):
+            result = run_job(job)
     except Exception as exc:
         client.hset(key, mapping={"status": "failed", "error": repr(exc)})
         print(f"[taskq] {job['task']} failed: {exc!r}")

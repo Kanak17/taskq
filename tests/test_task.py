@@ -28,10 +28,10 @@ def test_task_is_registered():
 
 def test_delay_pushes_json_job(redis_client, monkeypatch):
     monkeypatch.setattr(app, "QUEUE_KEY", TEST_QUEUE)
-    job_id = add.delay(2, b=3)
+    async_result = add.delay(2, b=3)
 
     job = json.loads(redis_client.rpop(TEST_QUEUE))
-    assert job == {"id": job_id, "task": add.name, "args": [2], "kwargs": {"b": 3}}
+    assert job == {"id": async_result.id, "task": add.name, "args": [2], "kwargs": {"b": 3}}
 
 
 def test_delay_rejects_non_json_args(redis_client, monkeypatch):
