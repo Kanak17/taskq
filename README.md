@@ -79,7 +79,7 @@ Tests that need Redis are skipped if Redis isn't running on `localhost:6379`.
 
 Working: `@task`, `.delay()`, a worker that runs jobs, handling of unknown tasks, and CI on every push.
 
-Next: job status and results stored in Redis, `result.get(timeout=...)`, retries, a proper CLI, graceful shutdown and multiple workers.
+Working: job status and results stored in Redis, `result.get(timeout=...)`, retries, a proper CLI, graceful shutdown and multiple workers.
 
 ## License
 
