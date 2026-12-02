@@ -58,7 +58,7 @@ python -m taskq.worker demo_tasks
 **4. Queue a job** from another terminal
 
 ~~~bash
-python -c "from demo_tasks import add; print(add.delay(2, 3))"
+python -c "from demo_tasks import add; print(add.delay(2, 3).get(timeout=5))"
 ~~~
 
 The worker prints:
