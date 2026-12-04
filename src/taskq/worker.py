@@ -40,6 +40,14 @@ def work_once(client, timeout=5):
         with timed(job["task"]):
             result = run_job(job)
     except Exception as exc:
+        attempt = job.get("retries", 0)
+        max_retries = app._registry[job["task"]].max_retries
+        if attempt < max_retries:
+            job["retries"] = attempt + 1
+            client.hset(key, mapping={"status": "retrying", "retries": job["retries"], "error": repr(exc)})
+            client.lpush(app.QUEUE_KEY, json.dumps(job))
+            print(f"[taskq] {job['task']} failed: {exc!r}, retrying ({job['retries']}/{max_retries})")
+            return job, None
         client.hset(key, mapping={"status": "failed", "error": repr(exc)})
         print(f"[taskq] {job['task']} failed: {exc!r}")
         return job, None

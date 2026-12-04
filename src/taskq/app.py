@@ -47,8 +47,9 @@ class AsyncResult:
 
 
 class Task:
-    def __init__(self, func):
+    def __init__(self, func, max_retries=0):
         self.func = func
+        self.max_retries = max_retries
         self.name = f"{func.__module__}.{func.__qualname__}"
         functools.update_wrapper(self, func)
         _registry[self.name] = self
@@ -70,6 +71,10 @@ class Task:
         return AsyncResult(job["id"])
     
 
+def task(func=None, *, max_retries=0):
+    def decorator(f):
+        return Task(f, max_retries=max_retries)
 
-def task(func):
-    return Task(func)
+    if func is None:
+        return decorator
+    return decorator(func)

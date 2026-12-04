@@ -118,3 +118,57 @@ def test_work_once_prints_how_long_the_job_took(redis_client, monkeypatch, capsy
     output = capsys.readouterr().out
     assert f"{multiply.name} took" in output
     assert " ms" in output
+
+
+@task(max_retries=2)
+def always_fails():
+    raise ConnectionError("network down")
+
+
+flaky_calls = []
+
+
+@task(max_retries=3)
+def flaky():
+    flaky_calls.append(1)
+    if len(flaky_calls) < 3:
+        raise ConnectionError("blip")
+    return "ok"
+
+
+def test_task_decorator_works_with_and_without_max_retries():
+    assert multiply.max_retries == 0
+    assert always_fails.max_retries == 2
+    assert always_fails.name == "test_worker.always_fails"
+
+
+def test_failing_job_is_retried_then_marked_failed(redis_client, monkeypatch):
+    monkeypatch.setattr(app, "QUEUE_KEY", TEST_QUEUE)
+    async_result = always_fails.delay()
+    key = app.job_key(async_result.id)
+
+    work_once(redis_client, timeout=1)
+    assert redis_client.hget(key, "status") == "retrying"
+    assert redis_client.hget(key, "retries") == "1"
+    assert redis_client.llen(TEST_QUEUE) == 1
+
+    work_once(redis_client, timeout=1)
+    assert redis_client.hget(key, "retries") == "2"
+
+    work_once(redis_client, timeout=1)
+    assert redis_client.hget(key, "status") == "failed"
+    assert redis_client.llen(TEST_QUEUE) == 0
+    with pytest.raises(app.TaskFailed, match="network down"):
+        async_result.get(timeout=1)
+
+
+def test_flaky_job_succeeds_on_a_retry(redis_client, monkeypatch):
+    monkeypatch.setattr(app, "QUEUE_KEY", TEST_QUEUE)
+    flaky_calls.clear()
+    async_result = flaky.delay()
+
+    for _ in range(3):
+        work_once(redis_client, timeout=1)
+
+    assert len(flaky_calls) == 3
+    assert async_result.get(timeout=1) == "ok"
