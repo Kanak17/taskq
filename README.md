@@ -13,6 +13,7 @@ your code --.delay()--> Redis list (taskq:queue:default) --brpop--> worker --> r
 1. `@task` registers a function under its name (`module.function`, e.g. `demo_tasks.add`).
 2. `.delay(*args, **kwargs)` turns the call into JSON (`id`, `task`, `args`, `kwargs`) and pushes it onto a Redis list with `LPUSH`.
 3. The worker waits on that list with `BRPOP`, looks up the task by name, runs it and logs the result.
+4. If a task raises and has retries left (@task(max_retries=3)), the worker puts the job back on the queue; after the last try it's marked failed.
 
 `LPUSH` adds to one end and `BRPOP` takes from the other, so jobs run in the order they were sent.
 
