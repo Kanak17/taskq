@@ -1,5 +1,6 @@
 import importlib
 import json
+import signal
 import sys
 import time
 from contextlib import contextmanager
@@ -57,16 +58,40 @@ def work_once(client, timeout=5):
     return job, result
 
 
+class Shutdown:
+    def __init__(self):
+        self.requested = False
 
-def run_worker():
+    def __call__(self, signum, frame):
+        if self.requested:
+            raise KeyboardInterrupt
+        self.requested = True
+        print("\n[taskq] stopping after the current job (press Ctrl+C again to force quit)")
+
+
+@contextmanager
+def handle_signals(handler):
+    previous = {sig: signal.signal(sig, handler) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for sig, old_handler in previous.items():
+            signal.signal(sig, old_handler)
+
+def run_worker(timeout=5, shutdown=None):
+    if shutdown is None:
+        shutdown = Shutdown()
     client = app.get_redis()
     print(f"[taskq] worker started, waiting for jobs on {app.QUEUE_KEY}")
     print("[taskq] press Ctrl+C to stop")
-    try:
-        while True:
-            work_once(client)
-    except KeyboardInterrupt:
-        print("\n[taskq] worker stopped")
+    with handle_signals(shutdown):
+        try:
+            while not shutdown.requested:
+                work_once(client, timeout=timeout)
+        except KeyboardInterrupt:
+            print("[taskq] forced quit")
+            return
+    print("[taskq] worker stopped")
 
 
 def main():

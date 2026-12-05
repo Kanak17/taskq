@@ -53,7 +53,8 @@ def add(a, b):
 **3. Start a worker**, passing the modules that contain your tasks
 
 ~~~bash
-python -m taskq.worker demo_tasks
+python -m taskq worker demo_tasks
+Press Ctrl+C once to stop after the current job, or twice to quit immediately. python -m taskq worker --help lists the options.
 ~~~
 
 **4. Queue a job** from another terminal

@@ -1,7 +1,9 @@
 import taskq.app as app
 from conftest import TEST_QUEUE
 from taskq import task
-from taskq.worker import run_job, work_once
+from taskq.worker import Shutdown, run_job, run_worker, work_once
+import taskq.worker as worker
+import signal
 import json
 import pytest
 
@@ -172,3 +174,33 @@ def test_flaky_job_succeeds_on_a_retry(redis_client, monkeypatch):
 
     assert len(flaky_calls) == 3
     assert async_result.get(timeout=1) == "ok"
+
+
+def test_shutdown_first_signal_asks_to_stop_second_forces_quit():
+    shutdown = Shutdown()
+
+    shutdown(signal.SIGINT, None)
+    assert shutdown.requested is True
+
+    with pytest.raises(KeyboardInterrupt):
+        shutdown(signal.SIGINT, None)
+
+
+def test_run_worker_finishes_the_current_job_then_stops(redis_client, monkeypatch):
+    monkeypatch.setattr(app, "QUEUE_KEY", TEST_QUEUE)
+    first = multiply.delay(2, 3)
+    second = multiply.delay(4, 5)
+    shutdown = Shutdown()
+    real_work_once = worker.work_once
+
+    def work_once_then_ctrl_c(client, timeout=5):
+        outcome = real_work_once(client, timeout=timeout)
+        shutdown(signal.SIGINT, None)
+        return outcome
+
+    monkeypatch.setattr(worker, "work_once", work_once_then_ctrl_c)
+
+    run_worker(timeout=1, shutdown=shutdown)
+
+    assert first.status() == "done"
+    assert second.status() == "pending"
