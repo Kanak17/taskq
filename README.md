@@ -2,20 +2,26 @@
 
 ![CI](https://github.com/Kanak17/taskq/actions/workflows/ci.yml/badge.svg)
 
-A small distributed task queue for Python, built on Redis. Mark a function with `@task`, call `.delay()` to queue it, and a separate worker process runs it.
+A small distributed task queue for Python, built on Redis. Mark a function with `@task`, call `.delay()` to queue it, and a separate worker process runs it. Failed jobs can be retried, and every job's status and result is stored in Redis.
 
 ## How it works
 
-~~~
-your code --.delay()--> Redis list (taskq:queue:default) --brpop--> worker --> runs the function
+~~~mermaid
+flowchart LR
+    caller["Your code<br/>add.delay(2, 3)"] -->|"LPUSH job"| queue[("Redis list<br/>taskq:queue:default")]
+    queue -->|"BRPOP"| worker["Worker<br/>python -m taskq worker"]
+    worker -->|"HSET status + result"| record[("Redis hash<br/>taskq:job:ID")]
+    worker -->|"failed, tries left: LPUSH again"| queue
+    caller -.->|"result.get() reads"| record
 ~~~
 
 1. `@task` registers a function under its name (`module.function`, e.g. `demo_tasks.add`).
-2. `.delay(*args, **kwargs)` turns the call into JSON (`id`, `task`, `args`, `kwargs`) and pushes it onto a Redis list with `LPUSH`.
-3. The worker waits on that list with `BRPOP`, looks up the task by name, runs it and logs the result.
-4. If a task raises and has retries left (@task(max_retries=3)), the worker puts the job back on the queue; after the last try it's marked failed.
+2. `.delay(*args, **kwargs)` writes a job record with status `pending`, turns the call into JSON (`id`, `task`, `args`, `kwargs`) and pushes it onto a Redis list with `LPUSH`. It returns an `AsyncResult` straight away.
+3. The worker waits on that list with `BRPOP`, marks the job `running`, looks up the task by name and runs it.
+4. It stores the outcome in the job's record: `done` with the result, or `failed` with the error. If the task raised and has retries left (`@task(max_retries=3)`), the job goes back on the queue as `retrying` instead.
+5. Your code reads the record with `result.status()` or waits for it with `result.get(timeout=...)`.
 
-`LPUSH` adds to one end and `BRPOP` takes from the other, so jobs run in the order they were sent.
+`LPUSH` adds to one end of the list and `BRPOP` takes from the other, so jobs run in the order they were sent.
 
 ## Requirements
 
@@ -40,6 +46,8 @@ pip install -e ".[dev]"
 docker run -d --name taskq-redis -p 6379:6379 redis:7
 ~~~
 
+(If you've created it before, use `docker start taskq-redis` instead.)
+
 **2. Define tasks** (see `demo_tasks.py`)
 
 ~~~python
@@ -54,20 +62,57 @@ def add(a, b):
 
 ~~~bash
 python -m taskq worker demo_tasks
-Press Ctrl+C once to stop after the current job, or twice to quit immediately. python -m taskq worker --help lists the options.
 ~~~
 
-**4. Queue a job** from another terminal
+Press Ctrl+C once to stop after the current job, or twice to quit immediately.
+
+**4. Queue a job and get its result** from another terminal
 
 ~~~bash
 python -c "from demo_tasks import add; print(add.delay(2, 3).get(timeout=5))"
 ~~~
 
-The worker prints:
+This prints `5`, and the worker logs:
 
 ~~~
+[taskq] demo_tasks.add took 0.0 ms
 [taskq] demo_tasks.add -> 5
 ~~~
+
+## Getting results
+
+~~~python
+r = add.delay(2, 3)    # returns an AsyncResult straight away
+r.id                   # the job's id
+r.status()             # 'pending', 'running', 'retrying', 'done' or 'failed'
+r.get(timeout=10)      # waits for the result: 5
+~~~
+
+`get()` raises `taskq.app.TaskFailed` (with the worker's error) if the job failed, or `TimeoutError` if there's no result within `timeout` seconds.
+
+Each job's record is a Redis hash, `taskq:job:<id>`, with the fields `task`, `status`, `result` (as JSON), `error` and `retries`.
+
+## Retries
+
+~~~python
+@task(max_retries=3)
+def fetch_page(url):
+    ...
+~~~
+
+If the task raises and has tries left, the worker puts the job back on the queue (status `retrying`). After the last try, it's marked `failed`. Plain `@task` means no retries. `demo_tasks.unreliable_add` fails twice and then succeeds, if you want to watch it happen.
+
+## Worker options
+
+~~~bash
+python -m taskq worker MODULE [MODULE ...] [--timeout SECONDS]
+~~~
+
+- `MODULE`: one or more modules that define your tasks.
+- `--timeout`: seconds to wait for a job before checking again (default 5). A lower value makes an idle worker stop faster after Ctrl+C.
+- Ctrl+C or `kill` (SIGTERM) once: finish the current job, then exit. Twice: quit immediately.
+
+Run `python -m taskq worker --help` for the full list.
 
 ## Running the tests
 
@@ -77,11 +122,23 @@ python -m pytest
 
 Tests that need Redis are skipped if Redis isn't running on `localhost:6379`.
 
+## Project layout
+
+~~~
+src/taskq/
+    app.py        @task, Task, .delay(), AsyncResult
+    worker.py     worker loop, retries, timing, clean shutdown
+    cli.py        the `python -m taskq` command line
+    __main__.py   entry point for `python -m taskq`
+tests/            pytest tests
+demo_tasks.py     example tasks
+~~~
+
 ## Status
 
-Working: `@task`, `.delay()`, a worker that runs jobs, handling of unknown tasks, and CI on every push.
+Working: `@task` and `.delay()`, a worker that runs jobs, job status and results in Redis, `result.get(timeout=...)`, retries, the `python -m taskq worker` command line, clean shutdown on Ctrl+C or SIGTERM, and CI on every push.
 
-Working: job status and results stored in Redis, `result.get(timeout=...)`, retries, a proper CLI, graceful shutdown and multiple workers.
+Next: several worker processes at once, logging, type hints with mypy, Redis in CI, a FastAPI web API, and Docker Compose.
 
 ## License
 
