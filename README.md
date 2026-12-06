@@ -33,7 +33,8 @@ flowchart LR
 ~~~bash
 git clone https://github.com/Kanak17/taskq.git
 cd taskq
-python3 -m venv .venv
+python3.12 -m venv .venv
+Use Python 3.11 or newer: check with python3 --version.
 source .venv/bin/activate
 pip install -e ".[dev]"
 ~~~
