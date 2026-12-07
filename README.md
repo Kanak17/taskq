@@ -122,6 +122,13 @@ python -m pytest
 ~~~
 
 Tests that need Redis are skipped if Redis isn't running on `localhost:6379`.
+In CI, Redis runs as a service container, so every test runs there; CI fails if Redis isn't reachable.
+
+~~~bash
+python -m pytest --cov=taskq --cov-report=term-missing
+~~~
+
+Shows which lines the tests don't cover.
 
 ## Project layout
 
