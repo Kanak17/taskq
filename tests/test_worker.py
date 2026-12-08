@@ -1,11 +1,14 @@
-import taskq.app as app
+import json
+import signal
+
+import pytest
 from conftest import TEST_QUEUE
+
+import taskq.app as app
+import taskq.worker as worker
 from taskq import task
 from taskq.worker import Shutdown, run_job, run_worker, work_once
-import taskq.worker as worker
-import signal
-import json
-import pytest
+
 
 @task
 def multiply(a, b):

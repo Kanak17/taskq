@@ -1,9 +1,9 @@
 import json
 
 import pytest
+from conftest import TEST_QUEUE
 
 import taskq.app as app
-from conftest import TEST_QUEUE
 from taskq import task
 
 

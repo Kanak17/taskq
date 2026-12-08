@@ -2,6 +2,7 @@ import time
 
 from taskq import task
 
+
 @task
 def add(a,b):
     """Add two numbers."""

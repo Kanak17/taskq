@@ -69,7 +69,7 @@ class Task:
         client.hset(job_key(job["id"]), mapping={"task":self.name, "status":"pending"})
         client.lpush(QUEUE_KEY, payload)
         return AsyncResult(job["id"])
-    
+
 
 def task(func=None, *, max_retries=0):
     def decorator(f):
