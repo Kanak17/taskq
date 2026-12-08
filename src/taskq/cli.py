@@ -9,8 +9,15 @@ def build_parser():
     commands = parser.add_subparsers(dest="command", required=True)
 
     worker = commands.add_parser("worker", help="start a worker that runs queued jobs")
-    worker.add_argument("modules", nargs="+", help="modules that define your tasks, e.g. demo_tasks")
-    worker.add_argument("--timeout", type=int, default=5, help="seconds to wait for a job before checking again (default: 5)")
+    worker.add_argument(
+        "modules", nargs="+", help="modules that define your tasks, e.g. demo_tasks"
+    )
+    worker.add_argument(
+        "--timeout",
+        type=int,
+        default=5,
+        help="seconds to wait for a job before checking again (default: 5)",
+    )
     return parser
 
 

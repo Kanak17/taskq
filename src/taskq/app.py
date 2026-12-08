@@ -10,8 +10,10 @@ JOB_KEY_PREFIX = "taskq:job:"
 
 _registry: dict[str, "Task"] = {}
 
+
 def job_key(job_id: str) -> str:
     return f"{JOB_KEY_PREFIX}{job_id}"
+
 
 def get_redis() -> redis.Redis:
     return redis.Redis(host="localhost", port=6379, decode_responses=True, socket_timeout=10)
@@ -42,7 +44,9 @@ class AsyncResult:
             if status == "failed":
                 raise TaskFailed(record.get("error", "unknown error"))
             if time.monotonic() >= deadline:
-                raise TimeoutError(f"job {self.id} not finished after {timeout}s (status: {status})")
+                raise TimeoutError(
+                    f"job {self.id} not finished after {timeout}s (status: {status})"
+                )
             time.sleep(interval)
 
 
@@ -66,7 +70,7 @@ class Task:
         }
         payload = json.dumps(job)
         client = get_redis()
-        client.hset(job_key(job["id"]), mapping={"task":self.name, "status":"pending"})
+        client.hset(job_key(job["id"]), mapping={"task": self.name, "status": "pending"})
         client.lpush(QUEUE_KEY, payload)
         return AsyncResult(job["id"])
 

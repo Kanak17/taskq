@@ -4,9 +4,10 @@ from taskq import task
 
 
 @task
-def add(a,b):
+def add(a, b):
     """Add two numbers."""
-    return a+b
+    return a + b
+
 
 @task
 def greet(name):

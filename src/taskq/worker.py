@@ -45,9 +45,13 @@ def work_once(client, timeout=5):
         max_retries = app._registry[job["task"]].max_retries
         if attempt < max_retries:
             job["retries"] = attempt + 1
-            client.hset(key, mapping={"status": "retrying", "retries": job["retries"], "error": repr(exc)})
+            client.hset(
+                key, mapping={"status": "retrying", "retries": job["retries"], "error": repr(exc)}
+            )
             client.lpush(app.QUEUE_KEY, json.dumps(job))
-            print(f"[taskq] {job['task']} failed: {exc!r}, retrying ({job['retries']}/{max_retries})")
+            print(
+                f"[taskq] {job['task']} failed: {exc!r}, retrying ({job['retries']}/{max_retries})"
+            )
             return job, None
         client.hset(key, mapping={"status": "failed", "error": repr(exc)})
         print(f"[taskq] {job['task']} failed: {exc!r}")
@@ -77,6 +81,7 @@ def handle_signals(handler):
     finally:
         for sig, old_handler in previous.items():
             signal.signal(sig, old_handler)
+
 
 def run_worker(timeout=5, shutdown=None):
     if shutdown is None:
