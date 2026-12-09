@@ -2,6 +2,8 @@ import functools
 import json
 import time
 import uuid
+from collections.abc import Callable
+from typing import Any, overload
 
 import redis
 
@@ -19,25 +21,36 @@ def get_redis() -> redis.Redis:
     return redis.Redis(host="localhost", port=6379, decode_responses=True, socket_timeout=10)
 
 
+def as_text(value: bytes | str) -> str:
+    """redis-py says replies are bytes | str. With decode_responses=True they're always str."""
+    if isinstance(value, bytes):
+        return value.decode()
+    return value
+
+
 class TaskFailed(Exception):
     """Raised by AsyncResult.get() when the job failed."""
 
 
 class AsyncResult:
-    def __init__(self, job_id: str):
+    def __init__(self, job_id: str) -> None:
         self.id = job_id
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"AsyncResult({self.id!r})"
 
-    def status(self):
-        return get_redis().hget(job_key(self.id), "status")
+    def status(self) -> str | None:
+        value = get_redis().hget(job_key(self.id), "status")
+        if value is None:
+            return None
+        return as_text(value)
 
-    def get(self, timeout=10, interval=0.1):
+    def get(self, timeout: float = 10, interval: float = 0.1) -> Any:
         client = get_redis()
         deadline = time.monotonic() + timeout
         while True:
-            record = client.hgetall(job_key(self.id))
+            raw = client.hgetall(job_key(self.id))
+            record = {as_text(k): as_text(v) for k, v in raw.items()}
             status = record.get("status")
             if status == "done":
                 return json.loads(record["result"])
@@ -51,18 +64,18 @@ class AsyncResult:
 
 
 class Task:
-    def __init__(self, func, max_retries=0):
+    def __init__(self, func: Callable[..., Any], max_retries: int = 0) -> None:
         self.func = func
         self.max_retries = max_retries
         self.name = f"{func.__module__}.{func.__qualname__}"
         functools.update_wrapper(self, func)
         _registry[self.name] = self
 
-    def __call__(self, *args, **kwargs):
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
         return self.func(*args, **kwargs)
 
-    def delay(self, *args, **kwargs) -> AsyncResult:
-        job = {
+    def delay(self, *args: Any, **kwargs: Any) -> AsyncResult:
+        job: dict[str, Any] = {
             "id": str(uuid.uuid4()),
             "task": self.name,
             "args": list(args),
@@ -75,8 +88,14 @@ class Task:
         return AsyncResult(job["id"])
 
 
-def task(func=None, *, max_retries=0):
-    def decorator(f):
+@overload
+def task(func: Callable[..., Any], *, max_retries: int = 0) -> Task: ...
+@overload
+def task(func: None = None, *, max_retries: int = 0) -> Callable[[Callable[..., Any]], Task]: ...
+def task(
+    func: Callable[..., Any] | None = None, *, max_retries: int = 0
+) -> Task | Callable[[Callable[..., Any]], Task]:
+    def decorator(f: Callable[..., Any]) -> Task:
         return Task(f, max_retries=max_retries)
 
     if func is None:

@@ -1,15 +1,18 @@
-import importlib
 import json
 import signal
-import sys
 import time
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from types import FrameType
+from typing import Any
+
+import redis
 
 from taskq import app
 
 
 @contextmanager
-def timed(label):
+def timed(label: str) -> Generator[None, None, None]:
     start = time.perf_counter()
     try:
         yield
@@ -18,17 +21,17 @@ def timed(label):
         print(f"[taskq] {label} took {ms:.1f} ms")
 
 
-def run_job(job):
+def run_job(job: dict[str, Any]) -> Any:
     func = app._registry[job["task"]]
     return func(*job["args"], **job["kwargs"])
 
 
-def work_once(client, timeout=5):
+def work_once(client: redis.Redis, timeout: int = 5) -> tuple[dict[str, Any], Any] | None:
     item = client.brpop(app.QUEUE_KEY, timeout=timeout)
     if item is None:
         return None
     _queue_name, raw = item
-    job = json.loads(raw)
+    job: dict[str, Any] = json.loads(raw)
     key = app.job_key(job["id"])
 
     if job["task"] not in app._registry:
@@ -63,10 +66,10 @@ def work_once(client, timeout=5):
 
 
 class Shutdown:
-    def __init__(self):
+    def __init__(self) -> None:
         self.requested = False
 
-    def __call__(self, signum, frame):
+    def __call__(self, signum: int, frame: FrameType | None) -> None:
         if self.requested:
             raise KeyboardInterrupt
         self.requested = True
@@ -74,7 +77,7 @@ class Shutdown:
 
 
 @contextmanager
-def handle_signals(handler):
+def handle_signals(handler: Callable[[int, FrameType | None], Any]) -> Generator[None, None, None]:
     previous = {sig: signal.signal(sig, handler) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
         yield
@@ -83,7 +86,7 @@ def handle_signals(handler):
             signal.signal(sig, old_handler)
 
 
-def run_worker(timeout=5, shutdown=None):
+def run_worker(timeout: int = 5, shutdown: Shutdown | None = None) -> None:
     if shutdown is None:
         shutdown = Shutdown()
     client = app.get_redis()
@@ -97,13 +100,3 @@ def run_worker(timeout=5, shutdown=None):
             print("[taskq] forced quit")
             return
     print("[taskq] worker stopped")
-
-
-def main():
-    for module_name in sys.argv[1:]:
-        importlib.import_module(module_name)
-    run_worker()
-
-
-if __name__ == "__main__":
-    main()

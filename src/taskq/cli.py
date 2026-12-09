@@ -4,7 +4,7 @@ import importlib
 from taskq.worker import run_worker
 
 
-def build_parser():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="taskq", description="A small task queue built on Redis.")
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -21,7 +21,7 @@ def build_parser():
     return parser
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     if args.command == "worker":
         for module_name in args.modules:
