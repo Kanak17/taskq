@@ -11,6 +11,14 @@ def test_parser_reads_the_worker_command():
     assert args.timeout == 2
 
 
+def test_log_level_defaults_to_info_and_rejects_unknown_levels():
+    args = cli.build_parser().parse_args(["worker", "demo_tasks"])
+    assert args.log_level == "INFO"
+
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["worker", "demo_tasks", "--log-level", "LOUD"])
+
+
 def test_worker_command_needs_at_least_one_module():
     with pytest.raises(SystemExit):
         cli.build_parser().parse_args(["worker"])

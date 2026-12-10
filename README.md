@@ -76,8 +76,8 @@ python -c "from demo_tasks import add; print(add.delay(2, 3).get(timeout=5))"
 This prints `5`, and the worker logs:
 
 ~~~
-[taskq] demo_tasks.add took 0.0 ms
-[taskq] demo_tasks.add -> 5
+2026-12-10 17:15:34,208 INFO    taskq.worker: demo_tasks.add took 0.0 ms
+2026-12-10 17:15:34,209 INFO    taskq.worker: demo_tasks.add -> 5
 ~~~
 
 ## Getting results
@@ -106,9 +106,10 @@ If the task raises and has tries left, the worker puts the job back on the queue
 ## Worker options
 
 ~~~bash
-python -m taskq worker MODULE [MODULE ...] [--timeout SECONDS]
+python -m taskq worker MODULE [MODULE ...] [--timeout SECONDS] [--log-level LEVEL]
 ~~~
 
+- `--log-level`: `DEBUG`, `INFO` (default), `WARNING` or `ERROR`. Logs go to stderr, with a timestamp, level and module name on every line.
 - `MODULE`: one or more modules that define your tasks.
 - `--timeout`: seconds to wait for a job before checking again (default 5). A lower value makes an idle worker stop faster after Ctrl+C.
 - Ctrl+C or `kill` (SIGTERM) once: finish the current job, then exit. Twice: quit immediately.

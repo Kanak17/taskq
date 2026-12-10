@@ -1,4 +1,5 @@
 import json
+import logging
 import signal
 
 import pytest
@@ -114,15 +115,15 @@ def test_get_times_out_when_no_worker_runs(redis_client, monkeypatch):
         async_result.get(timeout=0.3)
 
 
-def test_work_once_prints_how_long_the_job_took(redis_client, monkeypatch, capsys):
+def test_work_once_logs_how_long_the_job_took(redis_client, monkeypatch, caplog):
     monkeypatch.setattr(app, "QUEUE_KEY", TEST_QUEUE)
+    caplog.set_level(logging.INFO, logger="taskq.worker")
     multiply.delay(2, 3)
 
     work_once(redis_client, timeout=1)
 
-    output = capsys.readouterr().out
-    assert f"{multiply.name} took" in output
-    assert " ms" in output
+    assert f"{multiply.name} took" in caplog.text
+    assert " ms" in caplog.text
 
 
 @task(max_retries=2)
@@ -165,6 +166,21 @@ def test_failing_job_is_retried_then_marked_failed(redis_client, monkeypatch):
     assert redis_client.llen(TEST_QUEUE) == 0
     with pytest.raises(app.TaskFailed, match="network down"):
         async_result.get(timeout=1)
+
+
+def test_retries_log_a_warning_and_the_final_failure_logs_an_error(
+    redis_client, monkeypatch, caplog
+):
+    monkeypatch.setattr(app, "QUEUE_KEY", TEST_QUEUE)
+    caplog.set_level(logging.INFO, logger="taskq.worker")
+    always_fails.delay()
+
+    for _ in range(3):
+        work_once(redis_client, timeout=1)
+
+    levels = [record.levelname for record in caplog.records if "failed" in record.getMessage()]
+    assert levels == ["WARNING", "WARNING", "ERROR"]
+    assert "ConnectionError: network down" in caplog.text
 
 
 def test_flaky_job_succeeds_on_a_retry(redis_client, monkeypatch):

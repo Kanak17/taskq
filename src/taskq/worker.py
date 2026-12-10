@@ -1,4 +1,5 @@
 import json
+import logging
 import signal
 import time
 from collections.abc import Callable, Generator
@@ -10,6 +11,8 @@ import redis
 
 from taskq import app
 
+log = logging.getLogger(__name__)
+
 
 @contextmanager
 def timed(label: str) -> Generator[None, None, None]:
@@ -18,7 +21,7 @@ def timed(label: str) -> Generator[None, None, None]:
         yield
     finally:
         ms = (time.perf_counter() - start) * 1000
-        print(f"[taskq] {label} took {ms:.1f} ms")
+        log.info("%s took %.1f ms", label, ms)
 
 
 def run_job(job: dict[str, Any]) -> Any:
@@ -29,13 +32,15 @@ def run_job(job: dict[str, Any]) -> Any:
 def work_once(client: redis.Redis, timeout: int = 5) -> tuple[dict[str, Any], Any] | None:
     item = client.brpop(app.QUEUE_KEY, timeout=timeout)
     if item is None:
+        log.debug("no job for %ss, waiting again", timeout)
         return None
     _queue_name, raw = item
     job: dict[str, Any] = json.loads(raw)
+    log.debug("picked up job %s (%s)", job["id"], job["task"])
     key = app.job_key(job["id"])
 
     if job["task"] not in app._registry:
-        print(f"[taskq] ERROR: unknown task {job['task']}, skipping")
+        log.error("unknown task %s, skipping", job["task"])
         client.hset(key, mapping={"status": "failed", "error": f"unknown task {job['task']}"})
         return job, None
 
@@ -52,16 +57,16 @@ def work_once(client: redis.Redis, timeout: int = 5) -> tuple[dict[str, Any], An
                 key, mapping={"status": "retrying", "retries": job["retries"], "error": repr(exc)}
             )
             client.lpush(app.QUEUE_KEY, json.dumps(job))
-            print(
-                f"[taskq] {job['task']} failed: {exc!r}, retrying ({job['retries']}/{max_retries})"
+            log.warning(
+                "%s failed: %r, retrying (%d/%d)", job["task"], exc, job["retries"], max_retries
             )
             return job, None
         client.hset(key, mapping={"status": "failed", "error": repr(exc)})
-        print(f"[taskq] {job['task']} failed: {exc!r}")
+        log.exception("%s failed after %d retries", job["task"], attempt)
         return job, None
 
     client.hset(key, mapping={"status": "done", "result": json.dumps(result)})
-    print(f"[taskq] {job['task']} -> {result}")
+    log.info("%s -> %r", job["task"], result)
     return job, result
 
 
@@ -73,7 +78,7 @@ class Shutdown:
         if self.requested:
             raise KeyboardInterrupt
         self.requested = True
-        print("\n[taskq] stopping after the current job (press Ctrl+C again to force quit)")
+        log.warning("stopping after the current job (press Ctrl+C again to force quit)")
 
 
 @contextmanager
@@ -90,13 +95,13 @@ def run_worker(timeout: int = 5, shutdown: Shutdown | None = None) -> None:
     if shutdown is None:
         shutdown = Shutdown()
     client = app.get_redis()
-    print(f"[taskq] worker started, waiting for jobs on {app.QUEUE_KEY}")
-    print("[taskq] press Ctrl+C to stop")
+    log.info("worker started, waiting for jobs on %s", app.QUEUE_KEY)
+    log.info("press Ctrl+C to stop")
     with handle_signals(shutdown):
         try:
             while not shutdown.requested:
                 work_once(client, timeout=timeout)
         except KeyboardInterrupt:
-            print("[taskq] forced quit")
+            log.warning("forced quit")
             return
-    print("[taskq] worker stopped")
+    log.info("worker stopped")
