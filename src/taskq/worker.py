@@ -1,5 +1,7 @@
 import json
 import logging
+import multiprocessing
+import os
 import signal
 import time
 from collections.abc import Callable, Generator
@@ -105,3 +107,40 @@ def run_worker(timeout: int = 5, shutdown: Shutdown | None = None) -> None:
             log.warning("forced quit")
             return
     log.info("worker stopped")
+
+
+def _in_own_process_group(target: Callable[..., None], args: tuple[Any, ...]) -> None:
+    """Runs first in each child process: leave the terminal's process group, then work."""
+    os.setpgrp()
+    target(*args)
+
+
+def run_processes(count: int, target: Callable[..., None], args: tuple[Any, ...]) -> None:
+    """Start `count` processes that each run target(*args), and wait for all of them.
+
+    Ctrl+C and SIGTERM reach only this parent process; it passes each signal on to
+    every child, so one Ctrl+C means "finish your job" and a second means "quit now".
+    """
+    spawn = multiprocessing.get_context("spawn")
+    processes = [
+        spawn.Process(target=_in_own_process_group, args=(target, args), name=f"worker-{n}")
+        for n in range(1, count + 1)
+    ]
+
+    def pass_on(signum: int, frame: FrameType | None) -> None:
+        log.warning("passing %s on to the workers", signal.Signals(signum).name)
+        for process in processes:
+            if process.pid is not None and process.is_alive():
+                os.kill(process.pid, signum)
+
+    with handle_signals(pass_on):
+        for process in processes:
+            process.start()
+        log.info("started %d worker processes", count)
+        for process in processes:
+            process.join()
+
+    failed = [p.name for p in processes if p.exitcode != 0]
+    if failed:
+        log.warning("these workers exited with an error: %s", ", ".join(failed))
+    log.info("all %d workers stopped", count)
