@@ -7,10 +7,10 @@ name = "taskq"
 version = "0.1.0"
 description = "A distributed task queue built on Redis"
 requires-python = ">=3.11"
-dependencies = ["redis>=5"]
+dependencies = ["redis>=5", "fastapi>=0.115", "uvicorn>=0.30"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.16", "mypy>=2.3"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.16", "mypy>=2.3", "httpx2>=0.27"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
