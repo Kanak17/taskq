@@ -117,6 +117,14 @@ python -m taskq worker MODULE [MODULE ...] [--timeout SECONDS] [--log-level LEVE
 
 Run `python -m taskq worker --help` for the full list.
 
+## API
+
+Start the API server:
+
+    uvicorn taskq.api:app --reload
+
+Then open http://127.0.0.1:8000/docs. For now there is one endpoint, `GET /health`, which returns `{"status": "ok"}`.
+
 ## Running the tests
 
 ~~~bash
