@@ -34,10 +34,10 @@ flowchart LR
 git clone https://github.com/Kanak17/taskq.git
 cd taskq
 python3.12 -m venv .venv
-Use Python 3.11 or newer: check with python3 --version.
 source .venv/bin/activate
 pip install -e ".[dev]"
 ~~~
+Use Python 3.11 or newer: check with python3 --version.
 
 ## Quick start
 
@@ -76,8 +76,8 @@ python -c "from demo_tasks import add; print(add.delay(2, 3).get(timeout=5))"
 This prints `5`, and the worker logs:
 
 ~~~
-2026-12-10 17:15:34,208 INFO    taskq.worker: demo_tasks.add took 0.0 ms
-2026-12-10 17:15:34,209 INFO    taskq.worker: demo_tasks.add -> 5
+2026-12-10 17:15:34,208 INFO    [MainProcess] taskq.worker: demo_tasks.add took 0.0 ms
+2026-12-10 17:15:34,209 INFO    [MainProcess] taskq.worker: demo_tasks.add -> 5
 ~~~
 
 ## Getting results
@@ -106,12 +106,13 @@ If the task raises and has tries left, the worker puts the job back on the queue
 ## Worker options
 
 ~~~bash
-python -m taskq worker MODULE [MODULE ...] [--timeout SECONDS] [--log-level LEVEL]
+python -m taskq worker MODULE [MODULE ...] [--timeout SECONDS] [--log-level LEVEL] [--concurrency N]
 ~~~
 
-- `--log-level`: `DEBUG`, `INFO` (default), `WARNING` or `ERROR`. Logs go to stderr, with a timestamp, level and module name on every line.
 - `MODULE`: one or more modules that define your tasks.
 - `--timeout`: seconds to wait for a job before checking again (default 5). A lower value makes an idle worker stop faster after Ctrl+C.
+- `--log-level`: `DEBUG`, `INFO` (default), `WARNING` or `ERROR`. Logs go to stderr, with a timestamp, level, process name and module name on every line.
+- `--concurrency`: how many worker processes to run side by side (default 1). They all take jobs from the same queue; Redis's `BRPOP` gives each job to exactly one of them. Processes, not threads, so CPU-heavy tasks really run in parallel.
 - Ctrl+C or `kill` (SIGTERM) once: finish the current job, then exit. Twice: quit immediately.
 
 Run `python -m taskq worker --help` for the full list.
@@ -136,7 +137,7 @@ Shows which lines the tests don't cover.
 ~~~
 src/taskq/
     app.py        @task, Task, .delay(), AsyncResult
-    worker.py     worker loop, retries, timing, clean shutdown
+    worker.py     worker loop, retries, timing, clean shutdown, several processes
     cli.py        the `python -m taskq` command line
     __main__.py   entry point for `python -m taskq`
 tests/            pytest tests
@@ -145,9 +146,9 @@ demo_tasks.py     example tasks
 
 ## Status
 
-Working: `@task` and `.delay()`, a worker that runs jobs, job status and results in Redis, `result.get(timeout=...)`, retries, the `python -m taskq worker` command line, clean shutdown on Ctrl+C or SIGTERM, and CI on every push.
+Working: `@task` and `.delay()`, a worker that runs jobs, job status and results in Redis, `result.get(timeout=...)`, retries, the `python -m taskq worker` command line, clean shutdown on Ctrl+C or SIGTERM, several worker processes with `--concurrency`, logging, type hints checked by mypy, and CI on every push (ruff, mypy, and all tests against a real Redis).
 
-Next: several worker processes at once, logging, type hints with mypy, Redis in CI, a FastAPI web API, and Docker Compose.
+Next: a FastAPI web API to submit jobs and read results over HTTP, then Docker Compose, retries with backoff, and crash-safe jobs.
 
 ## License
 
