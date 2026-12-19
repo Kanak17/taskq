@@ -75,17 +75,23 @@ class Task:
         return self.func(*args, **kwargs)
 
     def delay(self, *args: Any, **kwargs: Any) -> AsyncResult:
-        job: dict[str, Any] = {
-            "id": str(uuid.uuid4()),
-            "task": self.name,
-            "args": list(args),
-            "kwargs": kwargs,
-        }
-        payload = json.dumps(job)
-        client = get_redis()
-        client.hset(job_key(job["id"]), mapping={"task": self.name, "status": "pending"})
-        client.lpush(QUEUE_KEY, payload)
-        return AsyncResult(job["id"])
+        return enqueue(self.name, list(args), kwargs)
+
+
+def enqueue(
+    task_name: str, args: list[Any] | None = None, kwargs: dict[str, Any] | None = None
+) -> AsyncResult:
+    """Queue a job by task name. The worker looks the name up; this process doesn't need to."""
+    job: dict[str, Any] = {
+        "id": str(uuid.uuid4()),
+        "task": task_name,
+        "args": args or [],
+        "kwargs": kwargs or {},
+    }
+    client = get_redis()
+    client.hset(job_key(job["id"]), mapping={"task": task_name, "status": "pending"})
+    client.lpush(QUEUE_KEY, json.dumps(job))
+    return AsyncResult(job["id"])
 
 
 @overload
