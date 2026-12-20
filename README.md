@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/Kanak17/taskq/actions/workflows/ci.yml/badge.svg)
 
-A small distributed task queue for Python, built on Redis. Mark a function with `@task`, call `.delay()` to queue it, and a separate worker process runs it. Failed jobs can be retried, and every job's status and result is stored in Redis.
+A small distributed task queue for Python, built on Redis. Mark a function with `@task`, call `.delay()` to queue it, and a separate worker process runs it. Jobs can also be submitted and checked over HTTP with a small FastAPI web API. Failed jobs can be retried, and every job's status and result is stored in Redis.
 
 ## How it works
 
@@ -119,11 +119,32 @@ Run `python -m taskq worker --help` for the full list.
 
 ## API
 
-Start the API server:
+## API
 
-    uvicorn taskq.api:app --reload
+Submit jobs and read results over HTTP, from any language. Start a worker as above, then the API server:
 
-Then open http://127.0.0.1:8000/docs. For now there is one endpoint, `GET /health`, which returns `{"status": "ok"}`.
+~~~bash
+uvicorn taskq.api:app --reload
+~~~
+
+It listens on http://127.0.0.1:8000. Interactive docs, where you can try every endpoint: http://127.0.0.1:8000/docs.
+
+| Method and path | What it does | Success |
+|---|---|---|
+| `GET /health` | is the API up? | 200 `{"status": "ok"}` |
+| `POST /jobs` | queue a job: `{"task": "demo_tasks.add", "args": [2, 3], "kwargs": {}}` (`args` and `kwargs` optional) | 201 `{"id": "...", "status": "pending"}` |
+| `GET /jobs/{job_id}` | a job's status, plus `result` once done or `error` if it failed | 200 `{"id": "...", "status": "done", "result": 5, "error": null}` |
+
+Example:
+
+~~~bash
+curl -X POST http://127.0.0.1:8000/jobs \
+  -H "Content-Type: application/json" \
+  -d '{"task": "demo_tasks.add", "args": [2, 3]}'
+curl http://127.0.0.1:8000/jobs/<id from the first reply>
+~~~
+
+Errors: an unknown job id gives 404; a body that doesn't match (no `task`, or `args` not a list) gives 422 and queues nothing. The API doesn't check that a task name exists: a worker that doesn't know it marks the job `failed` with `unknown task ...`.
 
 ## Running the tests
 
@@ -145,6 +166,7 @@ Shows which lines the tests don't cover.
 ~~~
 src/taskq/
     app.py        @task, Task, .delay(), AsyncResult
+    api.py        the web API: GET /health, POST /jobs, GET /jobs{job_id}
     worker.py     worker loop, retries, timing, clean shutdown, several processes
     cli.py        the `python -m taskq` command line
     __main__.py   entry point for `python -m taskq`
@@ -154,9 +176,9 @@ demo_tasks.py     example tasks
 
 ## Status
 
-Working: `@task` and `.delay()`, a worker that runs jobs, job status and results in Redis, `result.get(timeout=...)`, retries, the `python -m taskq worker` command line, clean shutdown on Ctrl+C or SIGTERM, several worker processes with `--concurrency`, logging, type hints checked by mypy, and CI on every push (ruff, mypy, and all tests against a real Redis).
+Working: `@task` and `.delay()`, a worker that runs jobs, job status and results in Redis, `result.get(timeout=...)`, retries, the `python -m taskq worker` command line, clean shutdown on Ctrl+C or SIGTERM, several worker processes with `--concurrency`, logging, a FastAPI web API to submit jobs and read results over HTTP, type hints checked by mypy, and CI on every push (ruff, mypy, and all tests against a real Redis).
 
-Next: a FastAPI web API to submit jobs and read results over HTTP, then Docker Compose, retries with backoff, and crash-safe jobs.
+Next: Docker Compose (Redis, the API and workers with one command), retries with backoff, and crash-safe jobs.
 
 ## License
 

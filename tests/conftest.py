@@ -31,12 +31,6 @@ def redis_client(monkeypatch):
     finally:
         probe.close()
     client = redis.Redis(host="localhost", port=6379, decode_responses=True)
-    try:
-        client.ping()
-    except redis.ConnectionError:
-        if os.environ.get("TASKQ_REQUIRE_REDIS"):
-            pytest.fail("TASKQ_REQUIRE_REDIS is set, but Redis isn't reachable on localhost:6379")
-        pytest.skip("Redis is not running on localhost:6379")
     monkeypatch.setattr(app, "JOB_KEY_PREFIX", TEST_JOB_PREFIX)
     _cleanup(client)
     yield client
