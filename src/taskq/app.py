@@ -1,5 +1,6 @@
 import functools
 import json
+import os
 import time
 import uuid
 from collections.abc import Callable
@@ -9,6 +10,7 @@ import redis
 
 QUEUE_KEY = "taskq:queue:default"
 JOB_KEY_PREFIX = "taskq:job:"
+DEFAULT_REDIS_URL = "redis://localhost:6379/0"
 
 _registry: dict[str, "Task"] = {}
 
@@ -18,7 +20,9 @@ def job_key(job_id: str) -> str:
 
 
 def get_redis() -> redis.Redis:
-    return redis.Redis(host="localhost", port=6379, decode_responses=True, socket_timeout=10)
+    """Connect to the Redis named by the REDIS_URL environment variable, or localhost."""
+    url = os.environ.get("REDIS_URL", DEFAULT_REDIS_URL)
+    return redis.Redis.from_url(url, decode_responses=True, socket_timeout=10)
 
 
 def as_text(value: bytes | str) -> str:

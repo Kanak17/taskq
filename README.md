@@ -117,7 +117,15 @@ python -m taskq worker MODULE [MODULE ...] [--timeout SECONDS] [--log-level LEVE
 
 Run `python -m taskq worker --help` for the full list.
 
-## API
+### Where Redis is
+
+taskq connects to the Redis server given by the `REDIS_URL` environment variable, and to `redis://localhost:6379/0` when it isn't set. For example, to use database 1:
+
+~~~bash
+REDIS_URL=redis://localhost:6379/1 python -m taskq worker demo_tasks
+~~~
+
+The worker, the API and `.delay()` all use it, so set the same value everywhere.
 
 ## API
 
