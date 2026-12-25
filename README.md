@@ -92,6 +92,7 @@ r.get(timeout=10)      # waits for the result: 5
 `get()` raises `taskq.app.TaskFailed` (with the worker's error) if the job failed, or `TimeoutError` if there's no result within `timeout` seconds.
 
 Each job's record is a Redis hash, `taskq:job:<id>`, with the fields `task`, `status`, `result` (as JSON), `error` and `retries`.
+Once a job is `done` or `failed`, its record is deleted after one day (`JOB_TTL` in `app.py`); after that, `status()` returns `None` and `GET /jobs/{job_id}` answers 404.
 
 ## Retries
 

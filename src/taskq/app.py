@@ -11,6 +11,7 @@ import redis
 QUEUE_KEY = "taskq:queue:default"
 JOB_KEY_PREFIX = "taskq:job:"
 DEFAULT_REDIS_URL = "redis://localhost:6379/0"
+JOB_TTL = 24 * 60 * 60
 
 _registry: dict[str, "Task"] = {}
 

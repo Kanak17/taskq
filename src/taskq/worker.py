@@ -10,6 +10,7 @@ from types import FrameType
 from typing import Any
 
 import redis
+from redis.typing import EncodableT, FieldT
 
 from taskq import app
 
@@ -31,6 +32,12 @@ def run_job(job: dict[str, Any]) -> Any:
     return func(*job["args"], **job["kwargs"])
 
 
+def finish(client: redis.Redis, key: str, fields: dict[FieldT, EncodableT]) -> None:
+    """Save a job's final state, and let Redis delete the record after JOB_TTL seconds."""
+    client.hset(key, mapping=fields)
+    client.expire(key, app.JOB_TTL)
+
+
 def work_once(client: redis.Redis, timeout: int = 5) -> tuple[dict[str, Any], Any] | None:
     item = client.brpop(app.QUEUE_KEY, timeout=timeout)
     if item is None:
@@ -43,7 +50,7 @@ def work_once(client: redis.Redis, timeout: int = 5) -> tuple[dict[str, Any], An
 
     if job["task"] not in app._registry:
         log.error("unknown task %s, skipping", job["task"])
-        client.hset(key, mapping={"status": "failed", "error": f"unknown task {job['task']}"})
+        finish(client, key, {"status": "failed", "error": f"unknown task {job['task']}"})
         return job, None
 
     client.hset(key, "status", "running")
@@ -63,11 +70,11 @@ def work_once(client: redis.Redis, timeout: int = 5) -> tuple[dict[str, Any], An
                 "%s failed: %r, retrying (%d/%d)", job["task"], exc, job["retries"], max_retries
             )
             return job, None
-        client.hset(key, mapping={"status": "failed", "error": repr(exc)})
+        finish(client, key, {"status": "failed", "error": repr(exc)})
         log.exception("%s failed after %d retries", job["task"], attempt)
         return job, None
 
-    client.hset(key, mapping={"status": "done", "result": json.dumps(result)})
+    finish(client, key, {"status": "done", "result": json.dumps(result)})
     log.info("%s -> %r", job["task"], result)
     return job, result
 
